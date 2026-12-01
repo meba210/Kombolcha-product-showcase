@@ -150,7 +150,7 @@ export default function HomePage() {
     e.preventDefault();
     const params = new URLSearchParams();
     if (query.trim()) params.set('search', query.trim());
-    if (selectedCategory) params.set('category', selectedCategory);
+    if (selectedCategory) params.set('category_id', selectedCategory);
     navigate(`/products?${params.toString()}`);
   };
 
@@ -557,7 +557,7 @@ export default function HomePage() {
                 return (
                   <Link
                     key={cat.category_id}
-                    to={`/products?category=${cat.category_id}`}
+                    to={`/products?category_id=${cat.category_id}`}
                     className="group flex flex-col items-center gap-3 bg-white border border-smoke-200 rounded-2xl p-5 hover:border-primary-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200"
                   >
                     <div

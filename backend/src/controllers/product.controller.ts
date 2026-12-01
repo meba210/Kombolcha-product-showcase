@@ -41,7 +41,7 @@ export const getProducts = async (
     if (factory_id) where.factory_id = parseInt(factory_id as string);
     if (admin_id) where.admin_id = parseInt(admin_id as string);
     if (availability) where.availability_status = availability;
-    if (min_price || max_price) {
+    if (min_price !== undefined || max_price !== undefined) {
       where.price = {
         ...(min_price ? { gte: parseFloat(min_price as string) } : {}),
         ...(max_price ? { lte: parseFloat(max_price as string) } : {}),

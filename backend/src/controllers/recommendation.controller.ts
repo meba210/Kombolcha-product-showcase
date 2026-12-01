@@ -13,6 +13,12 @@ const readOptionalId = (value: unknown): number | undefined => {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 };
 
+const readOptionalPrice = (value: unknown): number | undefined => {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+};
+
 /**
  * Get AI-powered product recommendations for the authenticated buyer.
  * Falls back to popular products if AI service is unavailable.
@@ -48,6 +54,8 @@ export const getRecommendations = async (req: AuthRequest, res: Response): Promi
     const categoryId = readOptionalId(req.query.category_id);
     const factoryId = readOptionalId(req.query.factory_id);
     const requestedTopN = readOptionalId(req.query.top_n);
+    const minPrice = readOptionalPrice(req.query.min_price);
+    const maxPrice = readOptionalPrice(req.query.max_price);
     if (req.query.category_id !== undefined && !categoryId) {
       res.status(400).json({ success: false, message: 'category_id must be a positive integer' });
       return;
@@ -60,6 +68,18 @@ export const getRecommendations = async (req: AuthRequest, res: Response): Promi
       res.status(400).json({ success: false, message: 'top_n must be a positive integer' });
       return;
     }
+    if (req.query.min_price !== undefined && minPrice === undefined) {
+      res.status(400).json({ success: false, message: 'min_price must be a non-negative number' });
+      return;
+    }
+    if (req.query.max_price !== undefined && maxPrice === undefined) {
+      res.status(400).json({ success: false, message: 'max_price must be a non-negative number' });
+      return;
+    }
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+      res.status(400).json({ success: false, message: 'min_price must not exceed max_price' });
+      return;
+    }
     const configuredTopN = Number(process.env.RECOMMENDATION_TOP_N || DEFAULT_TOP_N);
     const topN = Math.min(
       Math.max(1, requestedTopN || configuredTopN || DEFAULT_TOP_N),
@@ -70,6 +90,14 @@ export const getRecommendations = async (req: AuthRequest, res: Response): Promi
       stock_quantity: { gt: 0 },
       ...(categoryId ? { category_id: categoryId } : {}),
       ...(factoryId ? { factory_id: factoryId } : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? {
+            price: {
+              ...(minPrice !== undefined ? { gte: minPrice } : {}),
+              ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+            },
+          }
+        : {}),
     };
 
     let recommendedProducts;
@@ -91,6 +119,8 @@ export const getRecommendations = async (req: AuthRequest, res: Response): Promi
               })),
           category_filter: categoryId,
           factory_filter: factoryId,
+          min_price: minPrice,
+          max_price: maxPrice,
           top_n: topN,
         },
         { timeout: 30000 }
@@ -140,6 +170,7 @@ export const getRecommendations = async (req: AuthRequest, res: Response): Promi
     if (!recommendedProducts || recommendedProducts.length === 0) {
       const popular = await prisma.orderitem.groupBy({
         by: ['product_id'],
+        where: { product: productFilters },
         _count: { product_id: true },
         orderBy: { _count: { product_id: 'desc' } },
         take: topN,

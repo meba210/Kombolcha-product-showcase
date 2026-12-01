@@ -17,7 +17,9 @@ export default function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('search') || '');
   const debouncedSearch = useDebounce(search, 500);
-  const [categoryId, setCategoryId] = useState(searchParams.get('category_id') || '');
+  const [categoryId, setCategoryId] = useState(
+    searchParams.get('category_id') || searchParams.get('category') || ''
+  );
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [page, setPage] = useState(1);
@@ -32,17 +34,18 @@ export default function ProductsPage() {
     },
   });
 
-  const { data: searchRecommendations, isFetching: isFetchingSearchRecommendations } = useQuery({
-    queryKey: ['search-bar-recommendations', user?.user_id, debouncedSearch.trim(), categoryId],
+  const { data: searchRecommendations } = useQuery({
+    queryKey: ['search-bar-recommendations', user?.user_id, categoryId, minPrice, maxPrice],
     queryFn: () => api.get('/recommendations', {
       params: {
         top_n: 4,
         only_search_history: true,
         ...(categoryId ? { category_id: categoryId } : {}),
-        ...(debouncedSearch.trim() ? { query: debouncedSearch.trim() } : {}),
+        ...(minPrice ? { min_price: minPrice } : {}),
+        ...(maxPrice ? { max_price: maxPrice } : {}),
       },
     }).then((res) => res.data),
-    enabled: isBuyer,
+    enabled: isBuyer && !debouncedSearch.trim(),
     staleTime: 0,
   });
 
@@ -62,13 +65,19 @@ useEffect(() => {
   setPage(1);
 }, [debouncedSearch]);
 
+  useEffect(() => {
+    setSearch(searchParams.get('search') || '');
+    setCategoryId(searchParams.get('category_id') || searchParams.get('category') || '');
+  }, [searchParams]);
+
   const { data: categoriesData } = useQuery({
     queryKey: ['categories'],
     queryFn: () => api.get('/categories').then((r) => r.data),
   });
 
+  const normalizedSearch = debouncedSearch.trim();
   const queryParams = {
-    ...(debouncedSearch && { search: debouncedSearch }),
+    ...(normalizedSearch && { search: normalizedSearch }),
     ...(categoryId && { category_id: categoryId }),
     ...(minPrice && { min_price: minPrice }),
     ...(maxPrice && { max_price: maxPrice }),
@@ -76,20 +85,11 @@ useEffect(() => {
     limit: '12',
   };
 
-  // const { data, isLoading } = useQuery({
-  //   queryKey: ['products', search, categoryId, minPrice, maxPrice, page],
-  //   queryFn: () => api.get(`/products?${queryParams}`).then((r) => r.data),
-  // });
   const { data, isLoading, isError } = useQuery({
-  queryKey: ['products', debouncedSearch, categoryId, minPrice, maxPrice, page],
-      enabled: !(isBuyer && Boolean(debouncedSearch.trim())),
-      queryFn: () =>
-    api
-      .get('/products', {
-        params: queryParams,
-      })
-      .then((res) => res.data),
-});
+    queryKey: ['products', normalizedSearch, categoryId, minPrice, maxPrice, page],
+    queryFn: () =>
+      api.get('/products', { params: queryParams }).then((res) => res.data),
+  });
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,7 +188,7 @@ useEffect(() => {
         </div>
       )}
 
-      {isBuyer && searchRecommendations?.based_on_search_history &&
+      {isBuyer && !debouncedSearch.trim() && searchRecommendations?.based_on_search_history &&
         searchRecommendations.recommendations?.length > 0 && (
           <section className="mb-8" aria-labelledby="search-recommendations-heading">
             <div className="flex items-center gap-2 mb-4">
@@ -205,15 +205,8 @@ useEffect(() => {
           </section>
         )}
 
-      {isBuyer && debouncedSearch.trim() && !isFetchingSearchRecommendations &&
-        !searchRecommendations?.recommendations?.length && (
-          <div className="card p-6 mb-8 text-center text-slate-600">
-            {t('noRecommendations')}
-          </div>
-        )}
-
       {/* Products Grid */}
-      {isBuyer && debouncedSearch.trim() ? null : isError ? (
+      {isError ? (
         <div className="card p-6 text-center text-amber-800 bg-amber-50">
           {t('aiSearchUnavailable')}
         </div>
