@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ShoppingCart, Eye } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
+import { useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
@@ -27,6 +28,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const { t } = useTranslation();
   const { user, isAuthenticated } = useAuthStore();
   const { setCart } = useCartStore();
+  const queryClient = useQueryClient();
 
   const handleAddToCart = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -40,6 +42,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         quantity: Number(1),
       });
       setCart(res.data.cart);
+      queryClient.setQueryData(['cart'], res.data);
       toast.success(t('addedToCart'));
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

@@ -1,5 +1,6 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ShoppingCart,
   MessageSquare,
@@ -20,6 +21,7 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, isAuthenticated } = useAuthStore();
   const { setCart } = useCartStore();
+  const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
     queryKey: ['product', id],
@@ -37,6 +39,7 @@ export default function ProductDetailPage() {
         quantity: Number(1),
       });
       setCart(res.data.cart);
+      queryClient.setQueryData(['cart'], res.data);
       toast.success(t('addedToCart'));
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

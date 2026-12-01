@@ -2,11 +2,37 @@ import { Response } from 'express';
 import prisma from '../lib/prisma';
 import { AuthRequest } from '../middleware/auth.middleware';
 
+const getOrderTrendRange = () => {
+  const endDate = new Date();
+  endDate.setUTCDate(1);
+  endDate.setUTCHours(0, 0, 0, 0);
+  endDate.setUTCMonth(endDate.getUTCMonth() + 1);
+  const startDate = new Date(endDate);
+  startDate.setUTCMonth(startDate.getUTCMonth() - 12);
+  return { startDate, endDate };
+};
+
+const groupOrdersByMonth = (orderDates: Date[], startDate: Date) => {
+  const counts = new Map<string, number>();
+  for (const orderDate of orderDates) {
+    const month = orderDate.toISOString().slice(0, 7);
+    counts.set(month, (counts.get(month) ?? 0) + 1);
+  }
+
+  return Array.from({ length: 12 }, (_, index) => {
+    const date = new Date(startDate);
+    date.setUTCMonth(date.getUTCMonth() + index);
+    const month = date.toISOString().slice(0, 7);
+    return { month, count: counts.get(month) ?? 0 };
+  });
+};
+
 /**
  * Admin dashboard summary report.
  */
 export const getAdminReport = async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const { startDate, endDate } = getOrderTrendRange();
     const [
       totalUsers,
       totalBuyers,
@@ -15,10 +41,12 @@ export const getAdminReport = async (_req: AuthRequest, res: Response): Promise<
       totalOrders,
       totalRevenue,
       pendingFactories,
+      factoryApprovals,
       recentOrders,
       ordersByStatus,
       settlementSummary,
       totalPlatformCommission,
+      orderDates,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.buyer.count(),
@@ -30,6 +58,10 @@ export const getAdminReport = async (_req: AuthRequest, res: Response): Promise<
         where: { payment_status: 'COMPLETED' },
       }),
       prisma.factory.count({ where: { approval_status: 'PENDING' } }),
+      prisma.factory.groupBy({
+        by: ['approval_status'],
+        _count: { factory_id: true },
+      }),
       prisma.order.findMany({
         take: 5,
         orderBy: { order_date: 'desc' },
@@ -54,6 +86,10 @@ export const getAdminReport = async (_req: AuthRequest, res: Response): Promise<
       prisma.settlement.aggregate({
         _sum: { commission_amount: true },
       }),
+      prisma.order.findMany({
+        where: { order_date: { gte: startDate, lt: endDate } },
+        select: { order_date: true },
+      }),
     ]);
 
     res.json({
@@ -66,8 +102,10 @@ export const getAdminReport = async (_req: AuthRequest, res: Response): Promise<
         totalOrders,
         totalRevenue: Number(totalRevenue._sum.amount) || 0,
         pendingFactories,
+        factoryApprovals,
         recentOrders,
         ordersByStatus,
+        orderTrend: groupOrdersByMonth(orderDates.map((order) => order.order_date), startDate),
         settlementSummary: {
           totalFactoryGross: Number(settlementSummary._sum.gross_amount) || 0,
           totalFactoryCommission: Number(settlementSummary._sum.commission_amount) || 0,
@@ -93,7 +131,8 @@ export const getFactoryReport = async (req: AuthRequest, res: Response): Promise
       return;
     }
 
-    const [totalProducts, topProducts, recentOrders, totalSales] = await Promise.all([
+    const { startDate, endDate } = getOrderTrendRange();
+    const [totalProducts, topProducts, recentOrders, totalSales, orderDates] = await Promise.all([
       prisma.product.count({ where: { factory_id: factory.factory_id } }),
       prisma.orderitem.groupBy({
         by: ['product_id'],
@@ -116,6 +155,13 @@ export const getFactoryReport = async (req: AuthRequest, res: Response): Promise
         where: { product: { factory_id: factory.factory_id } },
         _sum: { subtotal: true },
       }),
+      prisma.order.findMany({
+        where: {
+          order_date: { gte: startDate, lt: endDate },
+          orderitem: { some: { product: { factory_id: factory.factory_id } } },
+        },
+        select: { order_date: true },
+      }),
     ]);
 
     // Enrich top products with names
@@ -136,6 +182,7 @@ export const getFactoryReport = async (req: AuthRequest, res: Response): Promise
         topProducts: enrichedTopProducts,
         recentOrders,
         totalSales: Number(totalSales._sum.subtotal) || 0,
+        orderTrend: groupOrdersByMonth(orderDates.map((order) => order.order_date), startDate),
       },
     });
   } catch (error) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import api from '../../lib/api';
 import { PageLoader } from '../../components/LoadingSpinner';
@@ -13,6 +14,7 @@ export default function PaymentResultPage() {
   const [orderId, setOrderId] = useState<number>();
   const txRef = params.get('tx_ref');
   const { clearCart } = useCartStore();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!txRef) { setState('error'); return; }
@@ -20,12 +22,13 @@ export default function PaymentResultPage() {
       .then(({ data }) => {
         if (data.success && data.order_id) {
           clearCart();
+          queryClient.removeQueries({ queryKey: ['cart'], exact: true });
           setOrderId(data.order_id);
           setState('success');
         } else setState('pending');
       })
       .catch(() => setState('error'));
-  }, [clearCart, txRef]);
+  }, [clearCart, queryClient, txRef]);
 
   if (state === 'loading') return <PageLoader />;
   const successful = state === 'success';

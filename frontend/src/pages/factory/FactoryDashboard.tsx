@@ -5,9 +5,10 @@ import { PageLoader } from '../../components/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge';
 import { useAuthStore } from '../../store/authStore';
 import { useTranslation } from 'react-i18next';
+import { DonutChart, HorizontalBarChart, MonthlyBarChart, type ChartDatum } from '../../components/DashboardCharts';
 
 export default function FactoryDashboard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuthStore();
 
   const { data, isLoading } = useQuery({
@@ -18,6 +19,42 @@ export default function FactoryDashboard() {
   if (isLoading) return <PageLoader />;
 
   const report = data?.report;
+  const topProducts = report?.topProducts ?? [];
+  const productColors = ['#6366f1', '#06b6d4', '#f59e0b', '#ec4899', '#14b8a6'];
+  const unitsSoldData = topProducts.map((item: {
+    product_id: number;
+    _sum: { quantity: number | null };
+    product: { product_name: string };
+  }, index: number) => ({
+    label: item.product?.product_name ?? t('unknownProduct'),
+    value: Number(item._sum.quantity ?? 0),
+    color: productColors[index % productColors.length],
+  }));
+  const salesShareData: ChartDatum[] = topProducts.map((item: {
+    product_id: number;
+    _sum: { subtotal: number | null };
+    product: { product_name: string };
+  }, index: number) => ({
+    label: item.product?.product_name ?? t('unknownProduct'),
+    value: Number(item._sum.subtotal ?? 0),
+    color: productColors[index % productColors.length],
+  }));
+  const remainingSales = Math.max(
+    0,
+    Number(report?.totalSales ?? 0) - salesShareData.reduce((sum, item) => sum + item.value, 0),
+  );
+  if (remainingSales > 0) {
+    salesShareData.push({
+      label: t('otherProducts'),
+      value: remainingSales,
+      color: '#94a3b8',
+    });
+  }
+  const orderTrend = (report?.orderTrend ?? []).map((item: { month: string; count: number }) => ({
+    label: item.month,
+    value: item.count,
+    color: '#0891b2',
+  }));
 
   return (
     <div>
@@ -44,6 +81,46 @@ export default function FactoryDashboard() {
             <p className="text-2xl font-bold text-slate-900">{stat.value}</p>
           </div>
         ))}
+      </div>
+
+      <div className="card mb-8 p-6">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-slate-800">{t('orderTrend')}</h2>
+            <p className="mt-1 text-xs text-slate-500">{t('lastTwelveMonths')}</p>
+          </div>
+          <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
+            {orderTrend.reduce((sum: number, item: { value: number }) => sum + item.value, 0).toLocaleString()} {t('totalOrders').toLowerCase()}
+          </span>
+        </div>
+        <MonthlyBarChart
+          data={orderTrend}
+          language={i18n.language}
+          accentColor="#0891b2"
+          orderLabel={(value) => t('orderCount', { count: value })}
+          averageLabel={(value) => t('averageOrdersPerMonth', { average: value.toFixed(1) })}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 mb-8 lg:grid-cols-2">
+        <div className="card p-6">
+          <h2 className="mb-6 font-semibold text-slate-800">{t('unitsSoldByProduct')}</h2>
+          <HorizontalBarChart
+            data={unitsSoldData}
+            formatValue={(value) => t('unitsSold', { count: value })}
+            emptyMessage={t('noSalesData')}
+          />
+        </div>
+        <div className="card p-6">
+          <h2 className="mb-6 font-semibold text-slate-800">{t('salesByProduct')}</h2>
+          <DonutChart
+            data={salesShareData}
+            totalValue={`ETB ${Number(report?.totalSales ?? 0).toLocaleString()}`}
+            totalCaption={t('totalSales')}
+            formatValue={(value) => `ETB ${value.toLocaleString()}`}
+            emptyMessage={t('noSalesData')}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
