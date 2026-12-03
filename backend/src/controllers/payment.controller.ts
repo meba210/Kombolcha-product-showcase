@@ -24,6 +24,23 @@ type DeliverySnapshot = {
   address: string;
   deliveries: DeliveryQuoteLine[];
 };
+type ChapaVerification = {
+  status?: unknown;
+  tx_ref?: unknown;
+  amount?: unknown;
+  currency?: unknown;
+  reference?: unknown;
+  id?: unknown;
+  method?: unknown;
+  payment_method?: unknown;
+};
+type VerifiedChapaTransaction = {
+  reference: string | null;
+  transactionId: string | null;
+  currency: string;
+  paymentMethod: string;
+  verifiedAt: Date;
+};
 
 const chapaHeaders = () => ({
   Authorization: `Bearer ${CHAPA_SECRET_KEY}`,
@@ -115,7 +132,10 @@ const buildSettlements = async (
 };
 
 /** Commits the order only after Chapa has confirmed the transaction. */
-const completePayment = async (txRef: string) =>
+const completePayment = async (
+  txRef: string,
+  verification: VerifiedChapaTransaction
+) =>
   prisma.$transaction(async (tx) => {
     const attempt = await tx.paymentattempt.findUnique({
       where: { transaction_reference: txRef },
@@ -128,6 +148,23 @@ const completePayment = async (txRef: string) =>
         where: { transaction_reference: txRef },
       });
       return { orderId: payment?.order_id, alreadyCompleted: true };
+    }
+    const claimed = await tx.paymentattempt.updateMany({
+      where: {
+        transaction_reference: txRef,
+        payment_status: 'PENDING',
+      },
+      data: { payment_status: 'PROCESSING' },
+    });
+    if (claimed.count !== 1) {
+      const completedPayment = await tx.payment.findUnique({
+        where: { transaction_reference: txRef },
+        select: { order_id: true },
+      });
+      if (completedPayment) {
+        return { orderId: completedPayment.order_id, alreadyCompleted: true };
+      }
+      throw new Error('PAYMENT_ALREADY_PROCESSING');
     }
 
     const items = (
@@ -157,15 +194,20 @@ const completePayment = async (txRef: string) =>
       data: {
         buyer_id: attempt.buyer_id,
         total_amount: attempt.amount,
-        order_status: 'CONFIRMED',
+        order_status: 'PAID',
         orderitem: { create: items.map((item) => ({ ...item })) },
         payment: {
           create: {
             amount: attempt.amount,
+            payment_date: verification.verifiedAt,
             payment_status: 'COMPLETED',
             transaction_reference: txRef,
+            chapa_reference: verification.reference,
+            chapa_transaction_id: verification.transactionId,
+            currency: verification.currency,
+            verified_at: verification.verifiedAt,
             settlement_status: 'SETTLED',
-            payment_method: 'CHAPA',
+            payment_method: verification.paymentMethod,
           },
         },
       },
@@ -239,12 +281,53 @@ const completePayment = async (txRef: string) =>
     return { orderId: order.order_id, alreadyCompleted: false };
   });
 
-const verifyWithChapa = async (txRef: string) => {
+const verifyWithChapa = async (
+  txRef: string,
+  expectedAmount: number
+): Promise<VerifiedChapaTransaction | null> => {
   const response = await axios.get(
-    `${CHAPA_BASE_URL}/transaction/verify/${txRef}`,
+    `${CHAPA_BASE_URL}/transaction/verify/${encodeURIComponent(txRef)}`,
     { headers: chapaHeaders() }
   );
-  return response.data?.data?.status === 'success';
+  const transaction = response.data?.data as ChapaVerification | undefined;
+  const status =
+    typeof transaction?.status === 'string'
+      ? transaction.status.toLowerCase()
+      : '';
+  if (!transaction || status !== 'success') return null;
+
+  if (transaction.tx_ref !== txRef) {
+    throw new Error('PAYMENT_REFERENCE_MISMATCH');
+  }
+  const paidAmount = Number(transaction.amount);
+  if (
+    !Number.isFinite(paidAmount) ||
+    Math.round(paidAmount * 100) !== Math.round(expectedAmount * 100)
+  ) {
+    throw new Error('PAYMENT_AMOUNT_MISMATCH');
+  }
+  const currency =
+    typeof transaction.currency === 'string'
+      ? transaction.currency.toUpperCase()
+      : '';
+  if (currency !== 'ETB') throw new Error('PAYMENT_CURRENCY_MISMATCH');
+
+  return {
+    reference:
+      typeof transaction.reference === 'string' ? transaction.reference : null,
+    transactionId:
+      typeof transaction.id === 'string' || typeof transaction.id === 'number'
+        ? String(transaction.id)
+        : null,
+    currency,
+    paymentMethod:
+      typeof transaction.method === 'string'
+        ? transaction.method
+        : typeof transaction.payment_method === 'string'
+          ? transaction.payment_method
+          : 'CHAPA',
+    verifiedAt: new Date(),
+  };
 };
 
 /** Starts payment from a cart snapshot. No order, stock, or cart state is changed here. */
@@ -385,11 +468,19 @@ export const verifyPayment = async (
       return;
     }
     if (attempt.payment_status === 'COMPLETED') {
-      const done = await completePayment(txRef);
-      res.json({ success: true, status: 'COMPLETED', order_id: done.orderId });
+      const done = await prisma.payment.findUnique({
+        where: { transaction_reference: txRef },
+        select: { order_id: true },
+      });
+      res.json({
+        success: true,
+        status: 'COMPLETED',
+        order_id: done?.order_id,
+      });
       return;
     }
-    if (!(await verifyWithChapa(txRef))) {
+    const verification = await verifyWithChapa(txRef, attempt.amount);
+    if (!verification) {
       res.json({
         success: false,
         status: 'PENDING',
@@ -397,7 +488,7 @@ export const verifyPayment = async (
       });
       return;
     }
-    const completed = await completePayment(txRef);
+    const completed = await completePayment(txRef, verification);
     res.json({
       success: true,
       status: 'COMPLETED',
@@ -427,7 +518,19 @@ export const chapaCallback = async (
       return;
     }
     if (!validateChapaKeys(res)) return;
-    if (await verifyWithChapa(txRef)) await completePayment(txRef);
+    const attempt = await prisma.paymentattempt.findUnique({
+      where: { transaction_reference: txRef },
+    });
+    if (!attempt) {
+      res.status(404).json({ success: false, message: 'Payment not found' });
+      return;
+    }
+    if (attempt.payment_status === 'COMPLETED') {
+      res.status(200).json({ success: true });
+      return;
+    }
+    const verification = await verifyWithChapa(txRef, attempt.amount);
+    if (verification) await completePayment(txRef, verification);
     res.status(200).json({ success: true });
   } catch (error) {
     console.error('ChapaCallback error:', error);

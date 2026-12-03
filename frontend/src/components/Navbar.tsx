@@ -6,6 +6,9 @@ import {
   Factory,
   Menu,
   X,
+  ShoppingBag,
+  ClipboardList,
+  Sparkles,
   Globe,
   ChevronDown,
   Phone,
@@ -118,6 +121,7 @@ export default function Navbar() {
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [buyerMenuOpen, setBuyerMenuOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('theme-preference');
     return saved === 'dark' ? 'dark' : 'light';
@@ -182,11 +186,48 @@ export default function Navbar() {
     { to: '/about', label: t('aboutKombolcha') },
     { to: '/resources', label: t('sources') },
   ];
+  const buyerMenuLinks = [
+    { to: '/', label: t('products'), icon: ShoppingBag },
+    { to: '/orders', label: t('myOrders'), icon: ClipboardList },
+    { to: '/recommendations', label: t('recommendations'), icon: Sparkles },
+    { to: '/messages', label: t('messages'), icon: MessageSquare },
+    { to: '/cart', label: t('viewCart'), icon: ShoppingCart },
+    { to: '/factories', label: t('factories'), icon: Factory },
+  ];
 
   return (
     <header className="bg-white border-b border-smoke-100 sticky top-0 z-50 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
+          {user?.role === 'BUYER' && (
+            <div className="relative hidden lg:block mr-3">
+              <button
+                type="button"
+                aria-expanded={buyerMenuOpen}
+                aria-label={t('menu')}
+                onClick={() => setBuyerMenuOpen((open) => !open)}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold text-smoke-700 hover:bg-smoke-100 transition-colors"
+              >
+                {buyerMenuOpen ? <X size={18} /> : <Menu size={18} />}
+                <span>{t('menu')}</span>
+              </button>
+              {buyerMenuOpen && (
+                <div className="absolute left-0 top-full mt-2 w-56 rounded-xl border border-smoke-200 bg-white p-2 shadow-xl z-50">
+                  {buyerMenuLinks.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setBuyerMenuOpen(false)}
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-smoke-700 hover:bg-primary-50 hover:text-primary-700"
+                    >
+                      <item.icon size={17} className="text-amber-800" />
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {/* ── Logo ── */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 bg-primary-700 rounded-xl flex items-center justify-center shadow-sm">
@@ -203,7 +244,7 @@ export default function Navbar() {
           </Link>
 
           {/* ── Desktop Nav ── */}
-          <nav className="hidden lg:flex items-center gap-0.5">
+          <nav className={clsx('items-center gap-0.5', user?.role === 'BUYER' ? 'hidden' : 'hidden lg:flex')}>
             {navLinks.map((link) => (
               <Link
                 key={link.to}
@@ -335,7 +376,18 @@ export default function Navbar() {
         {/* ── Mobile Nav ── */}
         {mobileOpen && (
           <div className="lg:hidden border-t border-smoke-100 py-3 space-y-0.5 pb-4">
-            {navLinks.map((item) => (
+            {user?.role === 'BUYER' && buyerMenuLinks.map((item) => (
+              <Link
+                key={`buyer-${item.to}`}
+                to={item.to}
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-smoke-700 hover:text-smoke-900 hover:bg-smoke-50"
+              >
+                <item.icon size={17} className="text-amber-800" />
+                {item.label}
+              </Link>
+            ))}
+            {user?.role !== 'BUYER' && navLinks.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -352,11 +404,13 @@ export default function Navbar() {
             ))}
 
             {/* Contact section in mobile */}
-            <div className="h-px bg-smoke-100 my-2 mx-3" />
-            <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-smoke-400">
-              {t('contact')}
-            </p>
-            {contactLinks.map((item) => (
+            {user?.role !== 'BUYER' && <>
+              <div className="h-px bg-smoke-100 my-2 mx-3" />
+              <p className="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-smoke-400">
+                {t('contact')}
+              </p>
+            </>}
+            {user?.role !== 'BUYER' && contactLinks.map((item) => (
               <Link
                 key={item.labelKey}
                 to={item.to}

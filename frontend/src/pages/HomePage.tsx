@@ -20,7 +20,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../store/authStore';
-import BuyerLandingPage from '../pages/BuyerLandingPage';
+import ProductsPage from './ProductsPage';
 import api from '../lib/api';
 import industrialPark from '../assets/industrial-park.jpg';
 import industrialParkNight from '../assets/industrial park night.jpg';
@@ -92,8 +92,7 @@ function FactoryListItem({ factory }: FactoryItemProps) {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function HomePage() {
-  const { user } = useAuthStore();
+function PublicHomePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -116,24 +115,18 @@ export default function HomePage() {
     return () => observer.disconnect();
   }, []);
 
-  if (user?.role === 'BUYER') return <BuyerLandingPage />;
-
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const { data: categoriesData } = useQuery({
     queryKey: ['categories-nav'],
     queryFn: () => api.get('/categories').then((r) => r.data),
   });
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const { data: productsData } = useQuery({
     queryKey: ['featured-products'],
     queryFn: () => api.get('/products?limit=5').then((r) => r.data),
   });
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const { data: highlightsData } = useQuery({
     queryKey: ['public-highlights'],
     queryFn: () => api.get('/reports/highlights').then((r) => r.data),
   });
-  // eslint-disable-next-line react-hooks/rules-of-hooks
   const { data: factoriesData } = useQuery({
     queryKey: ['factories-map'],
     queryFn: () => api.get('/factories').then((r) => r.data),
@@ -985,4 +978,9 @@ export default function HomePage() {
       </section>
     </div>
   );
+}
+
+export default function HomePage() {
+  const { user } = useAuthStore();
+  return user?.role === 'BUYER' ? <ProductsPage /> : <PublicHomePage />;
 }

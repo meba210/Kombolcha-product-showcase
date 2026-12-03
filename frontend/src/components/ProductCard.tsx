@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Eye } from 'lucide-react';
+import { ShoppingCart, Eye, Star } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useCartStore } from '../store/cartStore';
 import { useQueryClient } from '@tanstack/react-query';
@@ -18,6 +18,8 @@ export interface Product {
   image: string | null;
   factory: { factory_name: string; location?: string };
   category: { category_name: string };
+  review_average?: number;
+  review_count?: number;
 }
 
 interface ProductCardProps {
@@ -99,6 +101,25 @@ export default function ProductCard({ product }: ProductCardProps) {
         <p className="text-xs text-slate-500 mb-3 truncate">
           {product.factory?.factory_name || t('noFactory')}
         </p>
+
+        <div className="mb-3 flex items-center gap-2" aria-label={product.review_count ? `${Number(product.review_average ?? 0).toFixed(1)} ${t('stars')}, ${product.review_count} ${t('reviews')}` : t('noReviewsYet')}>
+          <span className="flex items-center gap-0.5 text-amber-500" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Star
+                key={star}
+                size={14}
+                fill={star <= Math.round(product.review_average ?? 0) ? 'currentColor' : 'none'}
+              />
+            ))}
+          </span>
+          {product.review_count ? (
+            <span className="text-xs text-slate-600">
+              {Number(product.review_average ?? 0).toFixed(1)} <span className="text-slate-400">({product.review_count})</span>
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400">{t('noReviewsYet')}</span>
+          )}
+        </div>
 
         <div className="flex items-center justify-between">
           <span className="text-lg font-bold text-slate-900">

@@ -38,6 +38,7 @@ model buyer {
   order            order[]
   paymentattempt   paymentattempt[]
   searchhistory    searchhistory[]
+  productreview   productreview[]
 }
 
 model cart {
@@ -142,6 +143,10 @@ model payment {
   payment_date          DateTime @default(now())
   payment_status        String   @default("PENDING")
   transaction_reference String   @unique(map: "Payment_transaction_reference_key")
+  chapa_reference       String?
+  chapa_transaction_id  String?
+  currency              String   @default("ETB")
+  verified_at           DateTime?
   settlement_status     String   @default("UNSETTLED")
   payment_method        String
   order                 order    @relation(fields: [order_id], references: [order_id], onDelete: Cascade, map: "Payment_order_id_fkey")
@@ -183,10 +188,26 @@ model product {
   category            category           @relation(fields: [category_id], references: [category_id], map: "Product_category_id_fkey")
   factory             factory?            @relation(fields: [factory_id], references: [factory_id], onDelete: Cascade, map: "Product_factory_id_fkey")
   messages            message[]
+  productreview       productreview[]
 
 
   @@index([category_id], map: "Product_category_id_fkey")
   @@index([factory_id], map: "Product_factory_id_fkey")
+}
+
+model productreview {
+  review_id   Int      @id @default(autoincrement())
+  product_id  Int
+  buyer_id    Int
+  rating      Int
+  comment     String?  @db.VarChar(1000)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+  buyer       buyer    @relation(fields: [buyer_id], references: [buyer_id], onDelete: Cascade)
+  product     product  @relation(fields: [product_id], references: [product_id], onDelete: Cascade)
+
+  @@unique([product_id, buyer_id])
+  @@index([buyer_id])
 }
 
 model searchhistory {

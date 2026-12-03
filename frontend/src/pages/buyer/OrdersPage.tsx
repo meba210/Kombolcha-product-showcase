@@ -48,7 +48,7 @@ export default function OrdersPage() {
             filter={table.filter}
             onFilterChange={table.setFilter}
             filterLabel="status"
-            filterOptions={['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => ({ value: status, label: t(status.toLowerCase()) }))}
+            filterOptions={['PENDING', 'CONFIRMED', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => ({ value: status, label: t(status.toLowerCase()) }))}
             page={table.page}
             totalPages={table.totalPages}
             totalItems={table.totalItems}

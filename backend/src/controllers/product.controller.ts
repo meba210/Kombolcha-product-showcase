@@ -6,6 +6,27 @@ import { AuthRequest } from '../middleware/auth.middleware';
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 const AI_SEARCH_TOP_N = 100;
 
+const withProductRatings = async <T extends { product_id: number }>(products: T[]) => {
+  if (!products.length) return products.map((product) => ({ ...product, review_average: 0, review_count: 0 }));
+
+  const ratings = await prisma.productreview.groupBy({
+    by: ['product_id'],
+    where: { product_id: { in: products.map((product) => product.product_id) } },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  const byProductId = new Map(ratings.map((rating) => [rating.product_id, rating]));
+
+  return products.map((product) => {
+    const rating = byProductId.get(product.product_id);
+    return {
+      ...product,
+      review_average: rating?._avg.rating ?? 0,
+      review_count: rating?._count._all ?? 0,
+    };
+  });
+};
+
 /**
  * Get all products with optional search/filter.
  */
@@ -92,7 +113,7 @@ export const getProducts = async (
           return product ? [product] : [];
         });
         const total = ordered.length;
-        const products = ordered.slice(skip, skip + take);
+        const products = await withProductRatings(ordered.slice(skip, skip + take));
 
         res.json({
           success: true,
@@ -130,9 +151,11 @@ export const getProducts = async (
       prisma.product.count({ where }),
     ]);
 
+    const productsWithRatings = await withProductRatings(products);
+
     res.json({
       success: true,
-      products,
+      products: productsWithRatings,
       pagination: {
         total,
         page: parseInt(page as string),

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Send, MessageSquare, Image } from 'lucide-react';
+import { Send, MessageSquare, Image, Search, ArrowLeft, ShieldCheck } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../store/authStore';
 import { PageLoader } from '../components/LoadingSpinner';
@@ -41,6 +41,7 @@ export default function MessagesPage() {
     searchParams.get('to') ? parseInt(searchParams.get('to')!) : null
   );
   const [newMessage, setNewMessage] = useState('');
+  const [conversationSearch, setConversationSearch] = useState('');
   const [sendAsProductInquiry, setSendAsProductInquiry] = useState(false);
   const productId = searchParams.get('product_id');
   const productName = searchParams.get('product_name')
@@ -216,6 +217,9 @@ useEffect(() => {
   };
 
   const conversations: Conversation[] = inboxData?.conversations || [];
+  const filteredConversations = conversations.filter((conversation) =>
+    conversation.partner.full_name.toLowerCase().includes(conversationSearch.trim().toLowerCase())
+  );
   const messages: Message[] = conversationData?.messages || [];
   const selectedPartner =
     conversations.find((c) => c.partner.user_id === selectedUserId)?.partner ??
@@ -229,58 +233,88 @@ useEffect(() => {
       : null);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <h1 className="text-2xl font-bold text-slate-900 mb-6">{t('messagesTitle')}</h1>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('messagesTitle')}</h1>
+          <p className="mt-1 text-slate-500">{t('messagesDesc')}</p>
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-amber-700" />
+          {t('secureMessaging')}
+        </div>
+      </div>
 
-      <div className="card flex h-[600px] overflow-hidden">
+      <div className="flex h-[min(760px,calc(100vh-220px))] min-h-[560px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
         {/* Inbox sidebar */}
-        <div className="w-72 border-r border-slate-100 flex flex-col flex-shrink-0">
-          <div className="p-4 border-b border-slate-100">
-            <p className="font-semibold text-slate-800 text-sm">
-              {t('conversations')}
-            </p>
+        <div className={`${selectedUserId ? 'hidden md:flex' : 'flex'} w-full flex-shrink-0 flex-col border-r border-slate-200 bg-slate-50/80 md:w-80`}>
+          <div className="border-b border-slate-200 px-5 pb-4 pt-5">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <p className="text-lg font-bold text-slate-900">{t('conversations')}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {conversations.length} {t('activeConversations')}
+                </p>
+              </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9a6b45] to-[#5c4033] text-white shadow-lg shadow-amber-900/20">
+                <MessageSquare size={18} />
+              </div>
+            </div>
+            <label className="relative block">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                value={conversationSearch}
+                onChange={(event) => setConversationSearch(event.target.value)}
+                placeholder={t('searchConversations')}
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none transition focus:border-amber-700 focus:ring-4 focus:ring-amber-800/10"
+              />
+            </label>
           </div>
           <div className="flex-1 overflow-y-auto">
             {inboxLoading ? (
               <PageLoader />
-            ) : conversations.length === 0 ? (
-              <div className="p-6 text-center text-slate-400 text-sm">
-                {t('noConversations')}
+            ) : filteredConversations.length === 0 ? (
+              <div className="px-6 py-12 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200/70 text-slate-500">
+                  <MessageSquare size={20} />
+                </div>
+                <p className="text-sm font-medium text-slate-600">
+                  {conversations.length ? t('noMatchingConversations') : t('noConversations')}
+                </p>
               </div>
             ) : (
-              conversations.map((conv) => (
+              filteredConversations.map((conv) => (
                 <button
                   key={conv.partner.user_id}
                   onClick={() => setSelectedUserId(conv.partner.user_id)}
-                  className={`w-full p-4 text-left hover:bg-slate-50 transition-colors border-b border-slate-50 ${
+                  className={`group w-full border-b border-slate-100 px-4 py-4 text-left transition-all hover:bg-white ${
                     selectedUserId === conv.partner.user_id
-                      ? 'bg-primary-50 border-l-2 border-l-primary-600'
-                      : ''
+                      ? 'bg-white shadow-[inset_3px_0_0_0_#8b5e3c]'
+                      : 'hover:shadow-sm'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 bg-primary-100 rounded-full flex items-center justify-center text-primary-700 font-bold text-sm flex-shrink-0">
+                  <div className="flex items-center gap-3.5">
+                    <div className="relative flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9a6b45] to-[#5c4033] text-base font-bold text-white shadow-md shadow-amber-900/15">
                       {conv.partner.full_name.charAt(0).toUpperCase()}
+                      <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-500" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
-                        <p className="font-medium text-sm text-slate-800 truncate">
+                        <p className="truncate text-sm font-semibold text-slate-900">
                           {conv.partner.full_name}
                         </p>
                         {conv.unreadCount > 0 && (
-                          <span className="w-5 h-5 bg-primary-600 text-white text-xs rounded-full flex items-center justify-center flex-shrink-0">
+                          <span className="ml-2 flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#795548] px-1.5 text-[10px] font-bold text-white shadow-sm">
                             {conv.unreadCount}
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-500 truncate capitalize">
-                      {t(conv.partner.role.toLowerCase() === 'factory' ? 'factoryRole' : conv.partner.role.toLowerCase() === 'buyer' ? 'buyerRole' : 'adminRole')}
+                      <p className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-wide text-amber-900">
+                        {t(conv.partner.role.toLowerCase() === 'factory' ? 'factoryRole' : conv.partner.role.toLowerCase() === 'buyer' ? 'buyerRole' : 'adminRole')}
                       </p>
-                      {conv.lastMessage && (
-                        <p className="text-xs text-slate-400 truncate mt-0.5">
-                          {conv.lastMessage.message_content}
-                        </p>
-                      )}
+                      <p className="mt-1 truncate text-xs text-slate-500">
+                        {conv.lastMessage?.message_content || t('startConversation')}
+                      </p>
                     </div>
                   </div>
                 </button>
@@ -290,26 +324,40 @@ useEffect(() => {
         </div>
 
         {/* Chat area */}
-        <div className="flex-1 flex flex-col">
+        <div className={`${selectedUserId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col bg-gradient-to-br from-white via-stone-50/50 to-amber-50/40`}>
           {selectedUserId ? (
             <>
               {/* Header */}
-              <div className="p-4 border-b border-slate-100 flex flex-col gap-3">
+              <div className="flex flex-col gap-3 border-b border-slate-200 bg-white/90 px-4 py-4 backdrop-blur sm:px-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 bg-primary-100 rounded-full flex items-center justify-center text-primary-700 font-bold text-sm">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserId(null)}
+                    className="mr-1 rounded-xl p-2 text-slate-500 hover:bg-slate-100 md:hidden"
+                    aria-label={t('backToConversations')}
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
+                  <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#9a6b45] to-[#5c4033] text-sm font-bold text-white shadow-md">
                     {selectedPartner?.full_name?.charAt(0).toUpperCase() || '?'}
+                    <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-500" />
                   </div>
-                  <div>
-                    <p className="font-semibold text-slate-800">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-slate-900">
                       {selectedPartner?.full_name || t('user')}
                     </p>
-                    <p className="text-xs text-slate-500 capitalize">
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-600" />
                       {selectedPartner?.role && t(selectedPartner.role.toLowerCase() === 'factory' ? 'factoryRole' : selectedPartner.role.toLowerCase() === 'buyer' ? 'buyerRole' : 'adminRole')}
                     </p>
                   </div>
+                  <div className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 sm:flex">
+                    <ShieldCheck size={14} />
+                    {t('privateChat')}
+                  </div>
                 </div>
                 {productName && (
-                  <div className="flex items-center gap-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-600">
+                  <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white px-3 py-2.5 text-sm text-slate-600">
                     {productImage ? (
                       <img
                         src={productImage}
@@ -317,7 +365,7 @@ useEffect(() => {
                         className="w-10 h-10 rounded-lg object-cover"
                       />
                     ) : (
-                      <div className="w-10 h-10 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-900">
                         📦
                       </div>
                     )}
@@ -334,12 +382,19 @@ useEffect(() => {
               </div>
 
               {/* Messages */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <div
+                className="flex-1 space-y-4 overflow-y-auto px-4 py-6 sm:px-7"
+                style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(120, 78, 45, 0.055) 1px, transparent 0)', backgroundSize: '22px 22px' }}
+              >
                 {convLoading ? (
                   <PageLoader />
                 ) : messages.length === 0 ? (
-                  <div className="text-center text-slate-400 text-sm py-8">
-                    {t('startConversation')}
+                  <div className="flex h-full min-h-64 flex-col items-center justify-center px-6 text-center">
+                    <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-100 to-stone-100 text-amber-900 shadow-inner">
+                      <MessageSquare size={26} />
+                    </div>
+                    <p className="font-semibold text-slate-700">{t('startConversation')}</p>
+                    <p className="mt-1 max-w-xs text-sm text-slate-500">{t('chooseConversation')}</p>
                   </div>
                 ) : (
                   messages.map((msg) => {
@@ -350,10 +405,10 @@ useEffect(() => {
                         className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}
                       >
                         <div
-                          className={`max-w-xs lg:max-w-md px-4 py-2.5 rounded-2xl text-sm ${
+                          className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm shadow-sm sm:max-w-md ${
                             isOwn
-                              ? 'bg-primary-600 text-white rounded-br-sm'
-                              : 'bg-slate-100 text-slate-800 rounded-bl-sm'
+                              ? 'rounded-br-md bg-gradient-to-br from-[#8b5e3c] to-[#5c4033] text-white shadow-amber-950/10'
+                              : 'rounded-bl-md border border-slate-200/80 bg-white text-slate-800'
                           }`}
                         >
                          
@@ -361,11 +416,11 @@ useEffect(() => {
                             <img
                               src={msg.product_image}
                               alt={msg.product_name || t('products')}
-                              className="w-48 h-32 object-cover rounded-lg mb-2"
+                              className="mb-2 h-36 w-56 rounded-xl object-cover"
                             />
                           )}
                           {msg.product_name && (
-                            <div className="mb-2 rounded-lg bg-slate-200 px-3 py-2 text-xs text-slate-700">
+                            <div className={`mb-2 rounded-xl px-3 py-2 text-xs ${isOwn ? 'bg-white/15 text-white' : 'bg-amber-50 text-slate-700'}`}>
                               {t('inquiryAbout')}:{' '}
                               <span className="font-semibold">
                                 {msg.product_name}
@@ -379,13 +434,13 @@ useEffect(() => {
                               <img
                                 src={msg.attachment_url}
                                 alt={t('messageAttachment')}
-                                className="max-w-full max-h-64 rounded-xl object-cover"
+                                className="max-h-64 max-w-full rounded-xl object-cover"
                               />
                             </div>
                           )}
 
                           <p
-                            className={`text-xs mt-1 ${isOwn ? 'text-primary-200' : 'text-slate-400'}`}
+                            className={`mt-2 text-[10px] ${isOwn ? 'text-amber-100' : 'text-slate-400'}`}
                           >
                             {new Date(msg.send_date).toLocaleTimeString([], {
                               hour: '2-digit',
@@ -403,7 +458,7 @@ useEffect(() => {
               {/* Input */}
               <form
                 onSubmit={handleSend}
-                className="p-4 border-t border-slate-100 flex gap-2 items-center"
+                className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 sm:gap-3 sm:p-4"
               >
                 <input
                   type="file"
@@ -416,38 +471,40 @@ useEffect(() => {
                   type="button"
                   onClick={handleAttachClick}
                   disabled={isUploading}
-                  className="btn-secondary px-4 flex items-center gap-2"
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 disabled:opacity-50"
+                  aria-label={isUploading ? t('uploading') : t('image')}
+                  title={isUploading ? t('uploading') : t('image')}
                 >
-                  <Image size={16} />
-                  {isUploading ? t('uploading') : t('image')}
+                  <Image size={18} />
                 </button>
                 <input
                   type="text"
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
                   placeholder={t('typeMessage')}
-                  className="input-field flex-1"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-amber-600 focus:bg-white focus:ring-4 focus:ring-amber-800/10"
                 />
                 <button
                   type="submit"
                   disabled={!newMessage.trim() || sendMutation.isPending}
-                  className="btn-primary px-4 flex items-center gap-2"
+                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#8b5e3c] to-[#5c4033] text-white shadow-lg shadow-amber-950/20 transition hover:-translate-y-0.5 hover:shadow-amber-950/30 disabled:translate-y-0 disabled:opacity-40"
+                  aria-label={t('sendMessage')}
+                  title={t('sendMessage')}
                 >
                   <Send size={16} />
                 </button>
               </form>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-center p-8">
-              <div>
-                <MessageSquare
-                  size={48}
-                  className="text-slate-200 mx-auto mb-4"
-                />
-                <p className="text-slate-500 font-medium">
+            <div className="flex flex-1 items-center justify-center p-8 text-center">
+              <div className="max-w-sm">
+                <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[28px] bg-gradient-to-br from-amber-100 via-stone-50 to-orange-100 text-amber-900 shadow-inner">
+                  <MessageSquare size={32} />
+                </div>
+                <p className="text-lg font-semibold text-slate-800">
                   {t('selectConversation')}
                 </p>
-                <p className="text-slate-400 text-sm mt-1">
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">
                   {t('chooseConversation')}
                 </p>
               </div>

@@ -231,9 +231,14 @@ export const updateOrderStatus = async (
     const { order_status } = req.body;
 
     if (
-      !['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'].includes(
-        order_status
-      )
+      ![
+        'PENDING',
+        'CONFIRMED',
+        'PAID',
+        'SHIPPED',
+        'DELIVERED',
+        'CANCELLED',
+      ].includes(order_status)
     ) {
       res.status(400).json({ success: false, message: 'Invalid order status' });
       return;

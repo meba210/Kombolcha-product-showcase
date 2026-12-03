@@ -11,6 +11,7 @@ import TableControls, { TablePagination, useTableControls } from '../../componen
 const ORDER_STATUSES = [
   'PENDING',
   'CONFIRMED',
+  'PAID',
   'SHIPPED',
   'DELIVERED',
   'CANCELLED',

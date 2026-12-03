@@ -1,12 +1,15 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import {
   ShoppingCart,
   MessageSquare,
   ArrowLeft,
   Factory,
   Tag,
+  Star,
+  Send,
 } from 'lucide-react';
 import api from '../lib/api';
 import { useAuthStore } from '../store/authStore';
@@ -22,10 +25,40 @@ export default function ProductDetailPage() {
   const { user, isAuthenticated } = useAuthStore();
   const { setCart } = useCartStore();
   const queryClient = useQueryClient();
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['product', id],
     queryFn: () => api.get(`/products/${id}`).then((r) => r.data),
+  });
+
+  const { data: reviewData } = useQuery({
+    queryKey: ['product-reviews', id],
+    queryFn: () => api.get(`/products/${id}/reviews`).then((r) => r.data),
+    enabled: Boolean(id),
+  });
+
+  useEffect(() => {
+    if (reviewData?.ownReview) {
+      setReviewRating(reviewData.ownReview.rating);
+      setReviewComment(reviewData.ownReview.comment ?? '');
+    }
+  }, [reviewData?.ownReview]);
+
+  const saveReview = useMutation({
+    mutationFn: () => api.post(`/products/${id}/reviews`, {
+      rating: reviewRating,
+      comment: reviewComment,
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['product-reviews', id] });
+      toast.success(t('reviewSaved'));
+    },
+    onError: (error: unknown) => {
+      const requestError = error as { response?: { data?: { message?: string } } };
+      toast.error(requestError.response?.data?.message || t('failedSave'));
+    },
   });
 
   const handleAddToCart = async () => {
@@ -151,6 +184,15 @@ export default function ProductDetailPage() {
             {product.product_name}
           </h1>
 
+          <a href="#product-reviews" className="mb-5 inline-flex items-center gap-2 text-sm text-slate-600 hover:text-primary-700">
+            <span className="flex items-center gap-0.5 text-amber-600">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Star key={star} size={15} fill={star <= Math.round(reviewData?.summary?.average ?? 0) ? 'currentColor' : 'none'} />
+              ))}
+            </span>
+            <span>{Number(reviewData?.summary?.average ?? 0).toFixed(1)} ({reviewData?.summary?.count ?? 0} {t('reviews')})</span>
+          </a>
+
           {/* <div className="flex items-center gap-2 text-slate-500 mb-6">
             <Factory size={16} />
             <Link
@@ -240,6 +282,72 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      <section id="product-reviews" className="mt-12 border-t border-slate-200 pt-8">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900">{t('productReviews')}</h2>
+            <p className="mt-1 text-sm text-slate-500">{t('reviewSummary', {
+              average: Number(reviewData?.summary?.average ?? 0).toFixed(1),
+              count: reviewData?.summary?.count ?? 0,
+            })}</p>
+          </div>
+          <div className="flex items-center gap-1 text-amber-600" aria-label={`${Number(reviewData?.summary?.average ?? 0).toFixed(1)} ${t('stars')}`}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Star key={star} size={20} fill={star <= Math.round(reviewData?.summary?.average ?? 0) ? 'currentColor' : 'none'} />
+            ))}
+          </div>
+        </div>
+
+        {user?.role === 'BUYER' ? (
+          <form className="mb-8 rounded-2xl border border-slate-200 bg-white p-5" onSubmit={(event) => {
+            event.preventDefault();
+            saveReview.mutate();
+          }}>
+            <h3 className="font-semibold text-slate-900">{reviewData?.ownReview ? t('updateReview') : t('writeReview')}</h3>
+            <fieldset className="mt-3">
+              <legend className="mb-2 text-sm font-medium text-slate-700">{t('rateExperience')}</legend>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5].map((rating) => (
+                  <button key={rating} type="button" onClick={() => setReviewRating(rating)} aria-label={`${rating} ${t('stars')}`} aria-pressed={reviewRating === rating} className="rounded-md p-1 text-amber-600 hover:scale-110 transition-transform">
+                    <Star size={28} fill={reviewRating >= rating ? 'currentColor' : 'none'} />
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <label htmlFor="product-review-comment" className="mt-4 mb-2 block text-sm font-medium text-slate-700">{t('shareFeedback')}</label>
+            <textarea id="product-review-comment" value={reviewComment} onChange={(event) => setReviewComment(event.target.value)} rows={4} maxLength={1000} placeholder={t('feedbackPlaceholder')} className="input-field w-full resize-y" />
+            <button type="submit" disabled={!reviewRating || saveReview.isPending} className="btn-primary mt-4 flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
+              <Send size={15} />{reviewData?.ownReview ? t('updateReview') : t('submitFeedback')}
+            </button>
+          </form>
+        ) : (
+          <p className="mb-8 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{t('signInToReview')}</p>
+        )}
+
+        <div className="space-y-4">
+          {reviewData?.reviews?.length ? reviewData.reviews.map((review: {
+            review_id: number;
+            rating: number;
+            comment: string | null;
+            created_at: string;
+            buyer_name: string;
+          }) => (
+            <article key={review.review_id} className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="font-semibold text-slate-900">{review.buyer_name}</p>
+                <time className="text-xs text-slate-500" dateTime={review.created_at}>{new Date(review.created_at).toLocaleDateString()}</time>
+              </div>
+              <div className="mt-2 flex gap-0.5 text-amber-600" aria-label={`${review.rating} ${t('stars')}`}>
+                {[1, 2, 3, 4, 5].map((star) => <Star key={star} size={15} fill={star <= review.rating ? 'currentColor' : 'none'} />)}
+              </div>
+              {review.comment && <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{review.comment}</p>}
+            </article>
+          )) : (
+            <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">{t('noProductReviews')}</p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

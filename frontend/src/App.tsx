@@ -7,7 +7,6 @@ import DashboardLayout from './layouts/DashboardLayout';
 
 // Public Pages
 import HomePage from './pages/HomePage';
-import BuyerLandingPage from './pages/BuyerLandingPage';
 import AboutPage from './pages/AboutPage';
 import ResourcesPage from './pages/ResourcesPage';
 import ProductsPage from './pages/ProductsPage';
@@ -82,7 +81,7 @@ export default function App() {
           path="/buyer"
           element={
             <ProtectedRoute roles={['BUYER']}>
-              <BuyerLandingPage />
+              <ProductsPage />
             </ProtectedRoute>
           }
         />

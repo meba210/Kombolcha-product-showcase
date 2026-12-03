@@ -1,6 +1,7 @@
+import { useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download } from 'lucide-react';
 import api from '../../lib/api';
 import { PageLoader } from '../../components/LoadingSpinner';
 import StatusBadge from '../../components/StatusBadge';
@@ -15,6 +16,16 @@ export default function OrderDetailPage() {
     queryFn: () => api.get(`/orders/${id}`).then((r) => r.data),
   });
 
+  useEffect(() => {
+    const clearPrintState = () =>
+      document.body.classList.remove('printing-receipt');
+    window.addEventListener('afterprint', clearPrintState);
+    return () => {
+      window.removeEventListener('afterprint', clearPrintState);
+      clearPrintState();
+    };
+  }, []);
+
   if (isLoading) return <PageLoader />;
   if (!data?.order)
     return (
@@ -25,6 +36,13 @@ export default function OrderDetailPage() {
 
   const { order } = data;
   const deliveries = order.orderdelivery ?? [];
+  const receiptAvailable =
+    order.payment?.payment_status === 'COMPLETED' &&
+    Boolean(order.payment?.verified_at && order.payment?.transaction_reference);
+  const printReceipt = () => {
+    document.body.classList.add('printing-receipt');
+    window.print();
+  };
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -41,6 +59,99 @@ export default function OrderDetailPage() {
         </h1>
         <StatusBadge status={order.order_status} />
       </div>
+
+      {receiptAvailable && (
+        <section
+          id="receipt"
+          className="payment-receipt card p-6 sm:p-8 mb-6 border-amber-200"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-amber-100 pb-5">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-800">
+                {t('paymentReceipt')}
+              </p>
+              <h2 className="mt-2 text-2xl font-bold text-slate-900">
+                {t('paymentSuccessful')}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {t('orderNumber', { id: order.order_id })}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-full bg-green-50 px-3 py-1.5 text-sm font-medium text-green-800">
+              <CheckCircle2 size={17} />
+              {t('verifiedPayment')}
+            </div>
+            <button
+              type="button"
+              onClick={printReceipt}
+              className="receipt-print-button btn-secondary inline-flex items-center gap-2"
+            >
+              <Download size={16} />
+              {t('downloadReceiptPdf')}
+            </button>
+          </div>
+
+          <div className="grid gap-x-8 gap-y-5 pt-5 sm:grid-cols-2">
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">
+                {t('buyerName')}
+              </p>
+              <p className="mt-1 font-medium text-slate-900">
+                {order.buyer?.user?.full_name || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">
+                {t('amount')}
+              </p>
+              <p className="mt-1 text-lg font-bold text-slate-900">
+                {order.payment.currency || 'ETB'}{' '}
+                {Number(order.payment.amount).toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">
+                {t('method')}
+              </p>
+              <p className="mt-1 font-medium text-slate-900">
+                {order.payment.payment_method}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-500">
+                {t('date')}
+              </p>
+              <p className="mt-1 font-medium text-slate-900">
+                {new Date(
+                  order.payment.verified_at || order.payment.payment_date
+                ).toLocaleString()}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <p className="text-xs uppercase tracking-wide text-slate-500">
+                {t('chapaReference')}
+              </p>
+              <p className="mt-1 break-all font-mono text-sm font-medium text-slate-900">
+                {order.payment.chapa_reference ||
+                  order.payment.transaction_reference}
+              </p>
+            </div>
+            {order.payment.chapa_transaction_id && (
+              <div className="sm:col-span-2">
+                <p className="text-xs uppercase tracking-wide text-slate-500">
+                  {t('chapaTransactionId')}
+                </p>
+                <p className="mt-1 break-all font-mono text-sm font-medium text-slate-900">
+                  {order.payment.chapa_transaction_id}
+                </p>
+              </div>
+            )}
+          </div>
+          <p className="mt-6 border-t border-amber-100 pt-4 text-xs text-slate-500">
+            {t('receiptVerifiedNotice')}
+          </p>
+        </section>
+      )}
 
       {/* Order Items */}
       <div className="card p-6 mb-6">
